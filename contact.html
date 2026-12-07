@@ -387,7 +387,7 @@
             /* clip top and bottom only, so the "Email copied" tag can sit to the
                right of an address even when that runs past the column */
             clip-path: inset(0 -100vw 0 0);
-            font-size: clamp(1.5rem, 2.9vw, 3.6rem);
+            font-size: clamp(1.2rem, 2.25vw, 2.8rem);
             font-weight: 700;
             letter-spacing: -0.045em;
             line-height: 1;
@@ -467,8 +467,9 @@
         .contact-general { margin: 0; }
 
         /* Behind-the-scenes slideshow (desktop and tablet only; phones keep the stacked page) */
-        /* Full bleed: the photos fill the whole page behind everything, on every screen size */
-        .contact-bts { position: fixed; inset: 0; z-index: 0; display: none; overflow: hidden; background: #0A0A0A; }
+        /* Framed: the photos sit in their own box in the open space (top left on desktop,
+           above the names on phones), sized by script so no type ever sits on a photo */
+        .contact-bts { position: absolute; z-index: 0; display: none; overflow: hidden; background: #ececec; }
         .contact-bts.is-on { display: block; }
         .contact-bts img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 2.2s ease-in-out; }
         .contact-bts img.is-shown { opacity: 1; }
@@ -481,20 +482,8 @@
         body.bts-scrubbing, body.bts-scrubbing * { -webkit-user-select: none; user-select: none; }
         .contact-bts img { -webkit-user-drag: none; }
         .contact-page { touch-action: pan-y; }   /* sideways finger drags reach the scrub on phones */
-        /* Every piece of type sits over a photo now, so all of it inverts: white ink in a
-           difference blend shows as the opposite tone of whatever is behind it. The blend
-           goes on each block, so the block blends with the photo as one layer. */
+        /* The type sits on the plain page, never on a photo, so it keeps its normal ink. */
         .contact-right, .contact-list, .contact-bottom { position: relative; z-index: 1; }
-        .contact-right, .contact-list, .contact-bottom, .nav, .logo-bottom, .site-footer {
-            mix-blend-mode: difference; --black: #FFFFFF; --footer-ink: #FFFFFF;
-        }
-        /* dark mode keeps its orange type, without the blend */
-        body.dark-mode .contact-right, body.dark-mode .contact-list, body.dark-mode .contact-bottom,
-        body.dark-mode .nav, body.dark-mode .logo-bottom, body.dark-mode .site-footer { mix-blend-mode: normal; }
-        /* hover colours stay true: while a link in a blended block is hovered, that block
-           drops the blend so the orange (and the footer's brand colours) are not inverted */
-        .nav:has(.nav-link:hover), .logo-bottom:hover,
-        .site-footer:has(.social-link:hover, .dark-mode-toggle:hover) { mix-blend-mode: normal; }
 
         /* Desktop layout (Ben's sketch): a 2 x 2 grid.
              photos (top left)          cities (top right)
@@ -703,7 +692,7 @@
             .contact-page {
                 min-height: 100dvh;
                 flex-direction: column;
-                justify-content: center;
+                justify-content: flex-end;   /* type at the bottom, the photo frame takes the room above */
                 align-items: stretch;
                 text-align: left;
                 gap: 2.5rem;
@@ -715,7 +704,7 @@
             .contact-city { font-size: clamp(2.2rem, 12vw, 3.6rem); }
             .contact-list { align-items: flex-start; }
             .contact-person { align-items: flex-start; }
-            .contact-swap { font-size: clamp(1.1rem, 5.6vw, 2rem); }
+            .contact-swap { font-size: clamp(1rem, 4.6vw, 1.6rem); }
             .contact-bottom { position: static; margin-top: 2rem; gap: 1.25rem; }
             .contact-bottom .contact-swap { font-size: clamp(0.95rem, 4vw, 1.2rem); }
             .newsletter-form { font-size: clamp(0.95rem, 4vw, 1.2rem); }
@@ -916,6 +905,14 @@
                     <a href="mailto:jude@covalentstudios.co" class="contact-swap" data-email="jude@covalentstudios.co">
                         <span class="contact-name">Jude Gabriel Nelson</span>
                         <span class="contact-mail">jude@covalentstudios.co</span>
+                    </a>
+                    <span class="copied-tag" aria-live="polite">Email Copied</span>
+                </li>
+                <li class="contact-person">
+                    <span class="contact-role">Executive Producer</span>
+                    <a href="mailto:austin@covalentstudios.co" class="contact-swap" data-email="austin@covalentstudios.co">
+                        <span class="contact-name">Austin Tong</span>
+                        <span class="contact-mail">austin@covalentstudios.co</span>
                     </a>
                     <span class="copied-tag" aria-live="polite">Email Copied</span>
                 </li>
@@ -1256,8 +1253,8 @@
     <script src="scripts/analytics.js"></script>
     <script src="/scripts/scroll.js"></script>
     <script>
-    // Behind-the-scenes slideshow (photos in /assets/bts, 01 to 21), full bleed behind
-    // the whole page. The new photo fades in over the old one (2.2s), so it never dips
+    // Behind-the-scenes slideshow (photos in /assets/bts, 01 to 21), in a frame beside
+    // the type. The new photo fades in over the old one (2.2s), so it never dips
     // to black between photos; each photo then holds ~2.7s. It plays 01 to 17 in Ben's chosen order
     // and only loads the current and next one until someone scrubs.
     //
@@ -1274,9 +1271,31 @@
         layers.forEach(function (im) { im.alt = ''; im.decoding = 'async'; im.draggable = false; box.appendChild(im); });
         var at = 0, front = 0, timer = null, started = false, drag = null, warmed = false;
 
+        // Frame the photos in the open space so no type sits on them. Desktop: the top-left
+        // area, left of the cities and above the bottom-left stack. Phones: the room between
+        // the nav and the first name. Kept 3:2 and centred in that space; hidden if too small.
+        var page = document.querySelector('.contact-page');
         function fit() {
-            box.classList.add('is-on');   // full bleed on every screen
-            if (!started) { started = true; show(at, true); schedule(); }
+            var cs = getComputedStyle(page), p = page.getBoundingClientRect(), GAP = 32;
+            var left = parseFloat(cs.paddingLeft), top = parseFloat(cs.paddingTop), right = parseFloat(cs.paddingRight);
+            var maxW, maxH;
+            if (window.innerWidth > 768) {
+                var r = document.getElementById('contactRight').getBoundingClientRect();
+                var k = document.querySelector('.contact-bottom').getBoundingClientRect();
+                maxW = r.left - p.left - left - GAP * 2;
+                maxH = k.top - p.top - top - GAP;
+            } else {
+                var first = document.querySelector('.contact-list').getBoundingClientRect();
+                maxW = p.width - left - right;
+                maxH = first.top - p.top - top - 24;
+            }
+            var w = maxW, h = w / 1.5;
+            if (h > maxH) { h = maxH; w = h * 1.5; }
+            var on = h >= 120 && w >= 180;
+            box.style.left = left + 'px'; box.style.top = top + 'px';
+            box.style.width = Math.round(w) + 'px'; box.style.height = Math.round(h) + 'px';
+            box.classList.toggle('is-on', on);
+            if (on && !started) { started = true; show(at, true); schedule(); }
         }
         function show(i, first) {
             var next = layers[first ? front : 1 - front], prev = layers[front];
