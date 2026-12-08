@@ -452,6 +452,9 @@
             pointer-events: none;
         }
         .contact-person.is-copied .copied-tag { opacity: 0.6; transform: translate(-100%, 0); }
+        /* When there is room, the tag sits on the address's own line, just left of it. */
+        .copied-tag.is-beside { margin-top: 0; transform: translate(-100%, -50%) translateX(-0.4em); }
+        .contact-person.is-copied .copied-tag.is-beside { transform: translate(-100%, -50%); }
         body.dark-mode .copied-tag { color: #FF4500 !important; -webkit-text-fill-color: #FF4500; }
 
         /* Bottom-left stack: licensing rep above general inquiries, small,
@@ -1216,7 +1219,17 @@
             var row = link.closest('.contact-person') || link;
             var mail = link.querySelector('.contact-mail'), tag = row.querySelector('.copied-tag');
             if (mail && tag) {
-                tag.style.left = (mail.getBoundingClientRect().right - row.getBoundingClientRect().left) + 'px';
+                var m = mail.getBoundingClientRect(), r = row.getBoundingClientRect(), GAP = 12;
+                // beside the address, to its left, if that fits on screen; otherwise under its end
+                if (m.left - tag.offsetWidth - GAP >= 8) {
+                    tag.classList.add('is-beside');
+                    tag.style.left = (m.left - r.left - GAP) + 'px';
+                    tag.style.top = (m.top + m.height / 2 - r.top) + 'px';
+                } else {
+                    tag.classList.remove('is-beside');
+                    tag.style.left = (m.right - r.left) + 'px';
+                    tag.style.top = '';
+                }
             }
             clearTimeout(timers.get(row));
             row.classList.add('is-copied');
